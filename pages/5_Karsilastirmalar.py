@@ -94,16 +94,24 @@ def render_comparison(refset: str, key: str) -> None:
             return
         st.markdown("\n".join(f"{i}. {value}" for i, value in enumerate(items, 1)))
 
+    mem = gold_membership(gold_category, refset)
+    fpm = falsepositive_membership(gold_category, refset)
+    # İki grafik AYNI x ölçeğini paylaşsın; yoksa her grafik kendi maksimumuna
+    # göre ölçeklenir ve soldaki 29 ile sağdaki 13 aynı uzunlukta görünür.
+    _shared_max = max(int(mem["Kayıt"].max()) if len(mem) else 0,
+                      int(fpm["Kayıt"].max()) if len(fpm) else 0)
+    _shared_range = [0, _shared_max * 1.12 + 0.5]
+
     c_left, c_right = st.columns(2)
     with c_left:
         st.markdown("##### Doğruları hangi modeller buldu?")
-        mem = gold_membership(gold_category, refset)
         mem_fig = px.bar(
             mem, x="Kayıt", y="Kombinasyon", orientation="h", text="Kayıt", height=360,
             labels={"Kayıt": "Altın kayıt sayısı", "Kombinasyon": ""},
         )
         mem_fig.update_traces(marker_color=mem["Renk"], textposition="outside", cliponaxis=False)
         mem_fig.update_yaxes(categoryorder="array", categoryarray=mem["Kombinasyon"].tolist())
+        mem_fig.update_xaxes(range=_shared_range)
         mem_fig.update_layout(showlegend=False, margin=dict(t=10, b=10))
         st.plotly_chart(mem_fig, width="stretch", key=f"{key}_mem")
         mem_label = st.selectbox(
@@ -117,13 +125,13 @@ def render_comparison(refset: str, key: str) -> None:
 
     with c_right:
         st.markdown("##### Yanlış / fazladan çıkarımları hangi modeller paylaşıyor?")
-        fpm = falsepositive_membership(gold_category, refset)
         fpm_fig = px.bar(
             fpm, x="Kayıt", y="Kombinasyon", orientation="h", text="Kayıt", height=360,
             labels={"Kayıt": "Referansta olmayan kayıt", "Kombinasyon": ""},
         )
         fpm_fig.update_traces(marker_color=fpm["Renk"], textposition="outside", cliponaxis=False)
         fpm_fig.update_yaxes(categoryorder="array", categoryarray=fpm["Kombinasyon"].tolist())
+        fpm_fig.update_xaxes(range=_shared_range)
         fpm_fig.update_layout(showlegend=False, margin=dict(t=10, b=10))
         st.plotly_chart(fpm_fig, width="stretch", key=f"{key}_fpm")
         fpm_label = st.selectbox(

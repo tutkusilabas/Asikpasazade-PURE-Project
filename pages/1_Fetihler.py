@@ -1,6 +1,6 @@
 import streamlit as st
 import plotly.express as px
-from src.style import apply_theme, ERA_COLORS, ERA_ORDER
+from src.style import apply_theme, ERA_COLORS, ERA_ORDER, MAP_STYLE
 from src.data import load_conquests
 import folium
 from folium.plugins import MarkerCluster
@@ -30,7 +30,11 @@ with tab1:
     m = folium.Map(
         location=[40.5, 29.0],
         zoom_start=5,
-        tiles="CartoDB positron",          # topografik yerine sade beyaz zemin
+        # Carto artık API anahtarı istiyor ("API KEY REQUIRED" filigranı).
+        # Esri açık-gri kanvas anahtarsız, ücretsiz ve sade açık zemin verir.
+        tiles=("https://server.arcgisonline.com/ArcGIS/rest/services/"
+               "Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"),
+        attr="Esri — Light Gray Canvas",
     )
     marker_cluster = MarkerCluster().add_to(m)
 
@@ -80,7 +84,7 @@ with tab3:
     st.caption(f"{era3} döneminde {len(d3)} yerleşim — yoğunluk, yerin "
                "kronikteki toplam olay sayısıyla (önemiyle) ağırlıklı")
     fig = px.density_map(d3, lat="lat", lon="lon", z="Önem", radius=55,
-                         zoom=5, height=620, map_style="carto-positron",
+                         zoom=5, height=620, map_style=MAP_STYLE,
                          color_continuous_scale="YlOrRd", opacity=0.8,
                          hover_name="Yerin Adı",
                          hover_data={"Önem": True, "lat": False,

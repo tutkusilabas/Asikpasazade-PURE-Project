@@ -47,8 +47,11 @@ SONUC_COLORS = {"Başarılı": "#3E7C59", "Başarısız": "#8C1D18"}
 # Tek seride kullanılacak vurgu rengi (nesne/tip çubukları vb.)
 ACCENT = "#8C1D18"
 
-# Tüm haritalarda tek taban stil
-MAP_STYLE = "carto-positron"
+# Tüm haritalarda tek taban stil.
+# NOT: Carto (carto-positron) artık basemap karoları için API anahtarı
+# istiyor → "API KEY REQUIRED" filigranı çıkıyordu. OpenStreetMap anahtarsız
+# ve ücretsiz çalışır.
+MAP_STYLE = "open-street-map"
 
 # ---------------------------------------------------------------
 # 3) PLOTLY TEMASI

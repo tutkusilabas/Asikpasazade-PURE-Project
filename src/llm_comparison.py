@@ -301,8 +301,25 @@ def _toponyms_from(places: list[str], mekan: pd.Series) -> list[str]:
     return [v for v in (places + mekan_clean.tolist()) if v]
 
 
+def _col_pairs(df, orig_col: str, modern_col: str) -> list[tuple[str, str]]:
+    """Satır satır (özgün, günümüz-TR) çifti. Özgün boşsa satır atlanır;
+    günümüz-TR boşsa ikinci eleman '' olur."""
+    orig = df[orig_col].map(_clean_cell) if orig_col in df.columns else pd.Series([])
+    modern = df[modern_col].map(_clean_cell) if modern_col in df.columns else pd.Series([])
+    out = []
+    for o, m in zip(list(orig), list(modern)):
+        if o:
+            out.append((o, m))
+    return out
+
+
+def _singles(values) -> list[tuple[str, str]]:
+    """İkinci biçimi olmayan (tek biçim) kayıtlar."""
+    return [(v, "") for v in values if v]
+
+
 @st.cache_data(show_spinner=False)
-def _references_old() -> dict[str, list[str]]:
+def _pairs_old() -> dict[str, list[tuple[str, str]]]:
     tipler = pd.read_excel(ROOT / "data/Tipler_Revize.xlsx")
     tipler.columns = tipler.columns.map(lambda c: str(c).strip())
     tipler = _le_limit(tipler, "Bab")
@@ -320,27 +337,26 @@ def _references_old() -> dict[str, list[str]]:
     faaliyet = _le_limit(faaliyet, "Bab")
 
     conquest_places = fetihler["Yerin Adı"].map(_clean_cell).tolist()
-    references = {
-        "Figürler": tipler["Kişi"].map(_clean_cell).tolist(),
-        "Yer Adları": _toponyms_from(conquest_places, faaliyet["Mekan"]),
-        "Fetihler": conquest_places,
-        "Özellikler": tipler["Sıfat-Söylem"].map(_clean_cell).tolist(),
-        "Nesneler": nesneler["Nesne"].map(_clean_cell).tolist(),
-        "İlişkiler": _relation_triples(
-            nesneler["Sahibi"], nesneler["Nesne"], nesneler["Kime / Kimden"]
-        ),
+    return {
+        "Figürler": _singles(tipler["Kişi"].map(_clean_cell).tolist()),
+        "Yer Adları": _singles(_toponyms_from(conquest_places, faaliyet["Mekan"])),
+        "Fetihler": _singles(conquest_places),
+        "Özellikler": _singles(tipler["Sıfat-Söylem"].map(_clean_cell).tolist()),
+        "Nesneler": _singles(nesneler["Nesne"].map(_clean_cell).tolist()),
+        "İlişkiler": _singles(_relation_triples(
+            nesneler["Sahibi"], nesneler["Nesne"], nesneler["Kime / Kimden"])),
     }
-    return {cat: [v for v in vals if v] for cat, vals in references.items()}
 
 
 @st.cache_data(show_spinner=False)
-def _references_modern() -> dict[str, list[str]]:
-    figur = pd.read_excel(
-        ROOT / "data/Modern_Ilk_20_Bolum_Figurler.xlsx",
-        sheet_name="Figürler - Günümüz TR",
-    )
+def _pairs_modern() -> dict[str, list[tuple[str, str]]]:
+    # Figürler + Özellikler golü: kullanıcının düzeltilmiş kontrol dosyası.
+    # Gerçek başlık 2. satırda (header=1); 1. satır Excel-tablo artığı.
+    # Tek biçim (Günümüz-TR ikinci sütunu yok) → _singles ile tek biçim eşleşme.
+    figur = pd.read_excel(ROOT / "data/Tipler_Revize_duzeltilmis.xlsx",
+                          sheet_name="Sheet1_Düzeltilmiş", header=1)
     figur.columns = figur.columns.map(lambda c: str(c).strip())
-    figur = _le_limit(figur, "Bâb")
+    figur = _le_limit(figur, "Bab")
 
     yer = pd.read_excel(ROOT / "data/Modern_Ilk_20_Bolum_Yer_Isimleri.xlsx")
     yer.columns = yer.columns.map(lambda c: str(c).strip())
@@ -350,29 +366,54 @@ def _references_modern() -> dict[str, list[str]]:
     fetih.columns = fetih.columns.map(lambda c: str(c).strip())
     fetih = _le_limit(fetih, "Bab")
 
-    nesne = pd.read_excel(
-        ROOT / "data/Modern_Ilk_20_Bolum_Nesneler_Ilişkiler.xlsx",
-        sheet_name="Nesneler 1-20",
-    )
+    nesne = pd.read_excel(ROOT / "data/Modern_Ilk_20_Bolum_Nesneler_Ilişkiler.xlsx",
+                          sheet_name="Nesneler 1-20")
     nesne.columns = nesne.columns.map(lambda c: str(c).strip())
     nesne = _le_limit(nesne, "Bâb")
 
-    # Modele has imla ile örtüşmesi için özgün (eski dil) biçimler kullanılır
-    references = {
-        "Figürler": figur["Kişi (özgün)"].map(_clean_cell).tolist(),
-        "Yer Adları": yer["Yer ismi (eski dil)"].map(_clean_cell).tolist(),
-        "Fetihler": fetih["Yerin Adı"].map(_clean_cell).tolist(),
-        "Özellikler": figur["Sıfat-Söylem (özgün)"].map(_clean_cell).tolist(),
-        "Nesneler": nesne["Nesne"].map(_clean_cell).tolist(),
-        "İlişkiler": _relation_triples(
-            nesne["Sahibi"], nesne["Nesne"], nesne["Kime / Kimden"]
-        ),
+    # Özgün + günümüz-TR biçimlerinin İKİSİ de kabul edilir; model bir vasfı
+    # farklı (eş anlamlı) kelimeyle yazsa da altın kaydın modern biçmine eşleşir.
+    return {
+        "Figürler": _singles(figur["Kişi"].map(_clean_cell).tolist()),
+        "Yer Adları": _col_pairs(yer, "Yer ismi (eski dil)",
+                                 "Yer ismi (günümüz Türkçesiyle)"),
+        "Fetihler": _singles(fetih["Yerin Adı"].map(_clean_cell).tolist()),
+        "Özellikler": _singles(figur["Sıfat-Söylem"].map(_clean_cell).tolist()),
+        "Nesneler": _singles(nesne["Nesne"].map(_clean_cell).tolist()),
+        "İlişkiler": _singles(_relation_triples(
+            nesne["Sahibi"], nesne["Nesne"], nesne["Kime / Kimden"])),
     }
-    return {cat: [v for v in vals if v] for cat, vals in references.items()}
+
+
+def _reference_pairs(refset: str) -> dict[str, list[tuple[str, str]]]:
+    return _pairs_modern() if refset == "Modern" else _pairs_old()
 
 
 def load_manual_references(refset: str) -> dict[str, list[str]]:
-    return _references_modern() if refset == "Modern" else _references_old()
+    """Yalnız birincil (özgün) biçimler — kayıt sayımı ve tekilleştirme için."""
+    return {cat: [p for p, _ in pairs]
+            for cat, pairs in _reference_pairs(refset).items()}
+
+
+def _build_reference(category: str, refset: str):
+    """Altın referansı iki biçimle kurar:
+    reference = {anahtar: görünen ad}, ref_forms = {anahtar: kabul edilen
+    normalize biçimler kümesi (özgün + varsa günümüz-TR)}. Bir model kaydı bu
+    biçimlerden HERHANGİ birine benziyorsa o altın kayıt yakalanmış sayılır."""
+    reference: dict[str, str] = {}
+    ref_forms: dict[str, set] = {}
+    for primary, alt in _reference_pairs(refset)[category]:
+        pkey = normalize_text(primary, category)
+        if not pkey:
+            continue
+        if pkey not in reference:
+            reference[pkey] = primary
+            ref_forms[pkey] = {pkey}
+        if alt:
+            akey = normalize_text(alt, category)
+            if akey:
+                ref_forms[pkey].add(akey)
+    return reference, ref_forms
 
 
 # Altın referansı olan (kıyaslanabilen) kategoriler
@@ -387,12 +428,16 @@ BENCHMARK_CATEGORIES = [
 
 
 def _greedy_match(
-    reference: dict[str, str], predicted: dict[str, str], category: str
+    reference: dict[str, str], predicted: dict[str, str], category: str,
+    ref_forms: dict[str, set] | None = None,
 ) -> list[dict]:
+    """ref_forms verilirse her altın kayıt birden çok kabul edilen biçim taşır
+    (özgün + günümüz-TR); model kaydı bunlardan HERHANGİ birine benziyorsa eşleşir."""
     candidates = []
     for ref_key, ref_value in reference.items():
+        forms = ref_forms[ref_key] if ref_forms else (ref_key,)
         for pred_key, pred_value in predicted.items():
-            score = _similarity(ref_key, pred_key)
+            score = max(_similarity(form, pred_key) for form in forms)
             if score >= _threshold(category):
                 candidates.append((score, ref_key, pred_key, ref_value, pred_value))
     candidates.sort(reverse=True)
@@ -417,12 +462,11 @@ def _greedy_match(
 @st.cache_data(show_spinner=False)
 def benchmark_metrics(refset: str) -> pd.DataFrame:
     rows = []
-    references = load_manual_references(refset)
-    for category, values in references.items():
-        reference = _unique_items(values, category)
+    for category in load_manual_references(refset):
+        reference, ref_forms = _build_reference(category, refset)
         for model in MODEL_ORDER:
             predicted = _unique_items(category_items(model, category), category)
-            matches = _greedy_match(reference, predicted, category)
+            matches = _greedy_match(reference, predicted, category, ref_forms)
             true_positive = len(matches)
             precision = true_positive / len(predicted) if predicted else 0.0
             recall = true_positive / len(reference) if reference else 0.0
@@ -444,9 +488,9 @@ def benchmark_metrics(refset: str) -> pd.DataFrame:
 
 @st.cache_data(show_spinner=False)
 def benchmark_detail(category: str, model: str, refset: str) -> pd.DataFrame:
-    reference = _unique_items(load_manual_references(refset)[category], category)
+    reference, ref_forms = _build_reference(category, refset)
     predicted = _unique_items(category_items(model, category), category)
-    matches = _greedy_match(reference, predicted, category)
+    matches = _greedy_match(reference, predicted, category, ref_forms)
     by_reference = {match["ref_key"]: match for match in matches}
     rows = []
     for ref_key, ref_value in reference.items():
@@ -470,11 +514,11 @@ def benchmark_detail(category: str, model: str, refset: str) -> pd.DataFrame:
 
 @st.cache_data(show_spinner=False)
 def _gold_match_sets(category: str, refset: str) -> dict:
-    reference = _unique_items(load_manual_references(refset)[category], category)
+    reference, ref_forms = _build_reference(category, refset)
     per_model: dict[str, dict] = {}
     for model in MODEL_ORDER:
         predicted = _unique_items(category_items(model, category), category)
-        matches = _greedy_match(reference, predicted, category)
+        matches = _greedy_match(reference, predicted, category, ref_forms)
         matched_pred = {m["pred_key"] for m in matches}
         per_model[model] = {
             "found_ref": {m["ref_key"] for m in matches},
