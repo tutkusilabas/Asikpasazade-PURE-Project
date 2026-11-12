@@ -59,7 +59,8 @@ with tab1:
             icon=folium.Icon(color="blue", icon="info-sign"),
         ).add_to(marker_cluster)
 
-    st_folium(m, width=1100, height=650, key="donem_harita")
+    # width yerine use_container_width → telefonda ekrana sığar, taşmaz
+    st_folium(m, use_container_width=True, height=560, key="donem_harita")
 
 
 # ---------------- TAB 2: Kümülatif Genişleme animasyonu

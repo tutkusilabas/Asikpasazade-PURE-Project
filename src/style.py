@@ -4,6 +4,30 @@ Renk veya font değişikliği SADECE bu dosyadan yapılır.
 """
 import plotly.io as pio
 import plotly.graph_objects as go
+import streamlit as st
+
+# Telefonda açıldığında bozulmayı önleyen responsive CSS. Her sayfa
+# apply_theme() çağırdığı için otomatik uygulanır.
+_MOBILE_CSS = """
+<style>
+/* Hiçbir öğe ekranı aşıp yatay kaydırma yaratmasın */
+[data-testid="stAppViewContainer"] { overflow-x: hidden; }
+/* Gömülü iframe'ler (Folium haritası, vis.js ağı) ekrana sığsın */
+iframe { max-width: 100% !important; }
+img, .js-plotly-plot, .plotly, .stPlotlyChart { max-width: 100% !important; }
+
+@media (max-width: 640px) {
+  /* Dar ekranda kenar boşluklarını küçült */
+  .block-container { padding-left: 0.9rem !important; padding-right: 0.9rem !important;
+                     padding-top: 3rem !important; }
+  /* Yan yana kolonları alt alta diz (grafikler ezilmesin) */
+  [data-testid="stColumn"] { min-width: 100% !important; flex: 1 1 100% !important; }
+  /* Başlıklar taşmasın */
+  h1 { font-size: 1.7rem !important; line-height: 1.2 !important; }
+  h2 { font-size: 1.3rem !important; }
+}
+</style>
+"""
 
 # ---------------------------------------------------------------
 # 1) KRONOLOJİK DÖNEM SIRASI
@@ -74,6 +98,7 @@ def apply_theme():
         legend=dict(orientation="h", yanchor="bottom", y=1.02, title=""),
     ))
     pio.templates.default = "osmanli"
+    st.markdown(_MOBILE_CSS, unsafe_allow_html=True)   # telefonda bozulmayı önle
 
 # Nesneler/Tipler'deki kısa dönem adları için renkler (aynı palet)
 ERA_COLORS_SHORT = {
